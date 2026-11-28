@@ -82,20 +82,21 @@ export async function POST(request: Request) {
     return fail(503, "Vision proxy is not configured on the server.");
   }
 
-  // 1. Authenticate the app user via Firebase ID token if present.
+  // 1. Authenticate the app user via Firebase ID token when Admin SDK is configured.
   // Rate-limited by IP above to protect against quota drainage.
   const authHeader = request.headers.get("authorization") || "";
   const idToken = authHeader.startsWith("Bearer ")
     ? authHeader.slice(7).trim()
     : "";
-  if (idToken) {
-    const adminAuth = await getAdminAuth();
-    if (adminAuth) {
-      try {
-        await adminAuth.verifyIdToken(idToken);
-      } catch {
-        return fail(401, "Invalid or expired session. Please sign in again.");
-      }
+  const adminAuth = await getAdminAuth();
+  if (adminAuth) {
+    if (!idToken) {
+      return fail(401, "Authentication required. Please sign in to verify sightings.");
+    }
+    try {
+      await adminAuth.verifyIdToken(idToken);
+    } catch {
+      return fail(401, "Invalid or expired session. Please sign in again.");
     }
   }
 

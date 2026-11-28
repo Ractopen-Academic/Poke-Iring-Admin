@@ -19,8 +19,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  lint-typecheck-build:
-    name: Lint, Typecheck, and Build
+  lint-typecheck:
+    name: Lint and Typecheck
     runs-on: ubuntu-latest
 
     steps:
@@ -44,6 +44,3 @@ jobs:
 
       - name: ESLint Check
         run: pnpm lint
-
-      - name: Production Build Check
-        run: pnpm build

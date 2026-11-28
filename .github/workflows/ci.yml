@@ -1,0 +1,49 @@
+name: Admin CI
+
+on:
+  push:
+    branches:
+      - main
+      - development
+    paths-ignore:
+      - '**.md'
+  pull_request:
+    branches:
+      - main
+      - development
+    paths-ignore:
+      - '**.md'
+
+concurrency:
+  group: admin-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-typecheck-build:
+    name: Lint, Typecheck, and Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: TypeScript Typecheck
+        run: npx tsc --noEmit
+
+      - name: ESLint Check
+        run: pnpm lint
+
+      - name: Production Build Check
+        run: pnpm build

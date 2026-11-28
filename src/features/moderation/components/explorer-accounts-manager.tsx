@@ -308,7 +308,7 @@ export function ExplorerAccountsManager({
                         pts
                       </div>
                       <div className="text-[11px] text-neutral-500 mt-0.5">
-                        {user.totalSnaps} snaps · {user.distanceKm.toFixed(1)} km
+                        {user.totalSnaps} snaps
                       </div>
                     </TableCell>
 

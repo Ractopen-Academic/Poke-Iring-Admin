@@ -23,7 +23,10 @@ export function QuestPoolManager({ initialQuests }: QuestPoolManagerProps) {
   const [newTitle, setNewTitle] = useState("");
   const [newDesc, setNewDesc] = useState("");
   const [newCategory, setNewCategory] = useState<"daily" | "weekly">("daily");
-  const [newTarget, setNewTarget] = useState(2000);
+  const [newType, setNewType] = useState<
+    "scanCat" | "scanBreed" | "boopSightings" | "goldenHour"
+  >("scanCat");
+  const [newTarget, setNewTarget] = useState(2);
   const [newReward, setNewReward] = useState(50);
   const [newWeight, setNewWeight] = useState(60);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -47,9 +50,9 @@ export function QuestPoolManager({ initialQuests }: QuestPoolManagerProps) {
     const newQuest: QuestTemplateItem = {
       id: `tpl_${Date.now()}`,
       title: newTitle.trim(),
-      description: newDesc.trim() || `Complete ${newTarget} patrol units.`,
+      description: newDesc.trim() || `Complete ${newTarget} patrol actions.`,
       category: newCategory,
-      type: "steps",
+      type: newType,
       targetValue: newTarget,
       rewardPawPoints: newReward,
       weight: newWeight,
@@ -129,6 +132,28 @@ export function QuestPoolManager({ initialQuests }: QuestPoolManagerProps) {
                 <option value="weekly">Weekly Expedition</option>
               </select>
             </div>
+            <div>
+              <Label htmlFor="q-type" className="text-xs">Quest Type</Label>
+              <select
+                id="q-type"
+                value={newType}
+                onChange={(e) =>
+                  setNewType(
+                    e.target.value as
+                      | "scanCat"
+                      | "scanBreed"
+                      | "boopSightings"
+                      | "goldenHour"
+                  )
+                }
+                className="mt-1 w-full rounded-md border border-neutral-800 bg-neutral-950 px-3 py-2 text-xs text-neutral-200"
+              >
+                <option value="scanCat">Scan Cats</option>
+                <option value="scanBreed">Scan Breed / Coat</option>
+                <option value="boopSightings">Boop Sightings</option>
+                <option value="goldenHour">Golden Hour Snap</option>
+              </select>
+            </div>
             <div className="sm:col-span-2">
               <Label htmlFor="q-desc" className="text-xs">Description</Label>
               <Input
@@ -140,7 +165,7 @@ export function QuestPoolManager({ initialQuests }: QuestPoolManagerProps) {
               />
             </div>
             <div>
-              <Label htmlFor="q-target" className="text-xs">Target Steps / Unit</Label>
+              <Label htmlFor="q-target" className="text-xs">Target Count</Label>
               <Input
                 id="q-target"
                 type="number"

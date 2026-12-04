@@ -3,6 +3,18 @@ import { cert, getApp, getApps, initializeApp, type App } from "firebase-admin/a
 import type { Auth } from "firebase-admin/auth";
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
 
+function stripWrappingQuotes(value?: string): string | undefined {
+  if (!value) return undefined;
+  let cleaned = value.trim();
+  while (
+    (cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+    (cleaned.startsWith("'") && cleaned.endsWith("'"))
+  ) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+  return cleaned || undefined;
+}
+
 function formatPrivateKey(key?: string): string | undefined {
   if (!key) return undefined;
   let formatted = key.trim();
@@ -126,9 +138,11 @@ function initializeFirebaseAdmin(): App | null {
 
     const jsonCreds = parseServiceAccountJson();
     const projectId =
-      jsonCreds?.projectId || process.env.FIREBASE_ADMIN_PROJECT_ID?.trim();
+      stripWrappingQuotes(jsonCreds?.projectId) ||
+      stripWrappingQuotes(process.env.FIREBASE_ADMIN_PROJECT_ID);
     const clientEmail =
-      jsonCreds?.clientEmail || process.env.FIREBASE_ADMIN_CLIENT_EMAIL?.trim();
+      stripWrappingQuotes(jsonCreds?.clientEmail) ||
+      stripWrappingQuotes(process.env.FIREBASE_ADMIN_CLIENT_EMAIL);
     const privateKey =
       jsonCreds?.privateKey ||
       formatPrivateKey(process.env.FIREBASE_ADMIN_PRIVATE_KEY);

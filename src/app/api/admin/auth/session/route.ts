@@ -1,6 +1,14 @@
 import { NextResponse } from "next/server";
-import { getAdminAuth, isFirebaseAdminConfigured } from "@/lib/firebase/admin";
-import { ADMIN_SESSION_COOKIE, isAdminEmail } from "@/lib/security/auth-guard";
+import {
+  getAdminAuth,
+  getMissingFirebaseAdminVars,
+  isFirebaseAdminConfigured,
+} from "@/lib/firebase/admin";
+import {
+  ADMIN_SESSION_COOKIE,
+  isAdminEmail,
+  isPreVerifiedAdminEmail,
+} from "@/lib/security/auth-guard";
 
 const SESSION_DURATION_MS = 1000 * 60 * 60 * 24 * 5; // 5 days
 
@@ -18,8 +26,13 @@ export async function POST(request: Request) {
 
     const adminAuth = await getAdminAuth();
     if (!isFirebaseAdminConfigured() || !adminAuth) {
+      const missing = getMissingFirebaseAdminVars();
+      const hint =
+        missing.length > 0
+          ? ` Missing environment variables: ${missing.join(", ")}.`
+          : " Check FIREBASE_ADMIN_PRIVATE_KEY formatting on the server.";
       return NextResponse.json(
-        { error: "Firebase Admin SDK is not configured on the server." },
+        { error: `Firebase Admin SDK is not configured on the server.${hint}` },
         { status: 503 }
       );
     }
@@ -28,11 +41,15 @@ export async function POST(request: Request) {
     const hasAdminClaim = Boolean(
       decoded.admin === true || decoded.role === "admin"
     );
-    if (!hasAdminClaim && !isAdminEmail(decoded.email)) {
+    const hasVerifiedAdminEmail =
+      isAdminEmail(decoded.email) &&
+      (Boolean(decoded.email_verified) ||
+        isPreVerifiedAdminEmail(decoded.email));
+    if (!hasAdminClaim && !hasVerifiedAdminEmail) {
       return NextResponse.json(
         {
           error:
-            "Forbidden: Account lacks administrative privileges (@iring.ph or admin@pokeiring.app).",
+            "Forbidden: Account lacks verified administrative privileges (@iring.ph or admin@pokeiring.app).",
         },
         { status: 403 }
       );

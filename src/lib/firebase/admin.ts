@@ -176,6 +176,24 @@ function getOrInitAdminApp(): App | null {
 getOrInitAdminApp();
 
 export const adminApp = appInstance;
+export function getFirebaseAdminDiagnostics(): {
+  initError: string | null;
+  pkLength: number;
+  hasBeginHeader: boolean;
+  hasEndFooter: boolean;
+  commitSha: string | null;
+} {
+  const raw = process.env.FIREBASE_ADMIN_PRIVATE_KEY ?? "";
+  const formatted = formatPrivateKey(raw) ?? "";
+  return {
+    initError: lastInitError,
+    pkLength: raw.length,
+    hasBeginHeader: formatted.includes("-----BEGIN "),
+    hasEndFooter: formatted.includes("-----END "),
+    commitSha: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? null,
+  };
+}
+
 export async function getAdminAuth(): Promise<Auth | null> {
   const app = getOrInitAdminApp();
   if (!app) return null;
@@ -183,6 +201,7 @@ export async function getAdminAuth(): Promise<Auth | null> {
     const { getAuth } = await import("firebase-admin/auth");
     return getAuth(app);
   } catch (error) {
+    lastInitError = error instanceof Error ? error.message : String(error);
     console.error("Failed to load firebase-admin/auth:", error);
     return null;
   }

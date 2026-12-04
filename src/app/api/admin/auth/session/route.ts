@@ -77,8 +77,18 @@ export async function POST(request: Request) {
     return response;
   } catch (error) {
     console.error("Admin session creation failed", error);
+    const errCode =
+      typeof error === "object" && error !== null && "code" in error
+        ? String((error as { code?: unknown }).code ?? "")
+        : "";
+    const errMsg = error instanceof Error ? error.message : String(error);
+    const adminProj = process.env.FIREBASE_ADMIN_PROJECT_ID?.trim() || "unset";
+    const pubProj =
+      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim() || "unset";
     return NextResponse.json(
-      { error: "Authentication failed. Invalid or expired token." },
+      {
+        error: `Authentication failed. Invalid or expired token. [${errCode || "err"}: ${errMsg}] (adminProject=${adminProj}, clientProject=${pubProj})`,
+      },
       { status: 401 }
     );
   }

@@ -6,22 +6,65 @@ import { getFirestore, type Firestore } from "firebase-admin/firestore";
 function formatPrivateKey(key?: string): string | undefined {
   if (!key) return undefined;
   let formatted = key.trim();
-  // Strip enclosing quotes if present from dotenv copy-paste
+  // Strip enclosing quotes if present from dotenv / Vercel UI copy-paste
   if (
     (formatted.startsWith('"') && formatted.endsWith('"')) ||
     (formatted.startsWith("'") && formatted.endsWith("'"))
   ) {
     formatted = formatted.slice(1, -1);
   }
-  return formatted.replace(/\\n/g, "\n");
+  return formatted.replace(/\\\\n/g, "\n").replace(/\\n/g, "\n");
+}
+
+function parseServiceAccountJson(): {
+  projectId?: string;
+  clientEmail?: string;
+  privateKey?: string;
+} | null {
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
+  if (!raw) return null;
+  try {
+    const jsonText = raw.startsWith("{")
+      ? raw
+      : Buffer.from(raw, "base64").toString("utf8");
+    const parsed = JSON.parse(jsonText) as {
+      project_id?: string;
+      client_email?: string;
+      private_key?: string;
+    };
+    if (parsed.project_id && parsed.client_email && parsed.private_key) {
+      return {
+        projectId: parsed.project_id,
+        clientEmail: parsed.client_email,
+        privateKey: formatPrivateKey(parsed.private_key),
+      };
+    }
+  } catch (err) {
+    console.error("Failed to parse FIREBASE_SERVICE_ACCOUNT_JSON:", err);
+  }
+  return null;
+}
+
+export function getMissingFirebaseAdminVars(): string[] {
+  if (parseServiceAccountJson()) return [];
+  if (process.env.GOOGLE_APPLICATION_CREDENTIALS || process.env.K_SERVICE) {
+    return [];
+  }
+  const missing: string[] = [];
+  if (!process.env.FIREBASE_ADMIN_PROJECT_ID?.trim()) {
+    missing.push("FIREBASE_ADMIN_PROJECT_ID");
+  }
+  if (!process.env.FIREBASE_ADMIN_CLIENT_EMAIL?.trim()) {
+    missing.push("FIREBASE_ADMIN_CLIENT_EMAIL");
+  }
+  if (!process.env.FIREBASE_ADMIN_PRIVATE_KEY?.trim()) {
+    missing.push("FIREBASE_ADMIN_PRIVATE_KEY");
+  }
+  return missing;
 }
 
 export function isFirebaseAdminConfigured(): boolean {
-  return Boolean(
-    process.env.FIREBASE_ADMIN_PROJECT_ID &&
-    process.env.FIREBASE_ADMIN_CLIENT_EMAIL &&
-    process.env.FIREBASE_ADMIN_PRIVATE_KEY
-  );
+  return getMissingFirebaseAdminVars().length === 0;
 }
 
 function initializeFirebaseAdmin(): App | null {
@@ -31,9 +74,14 @@ function initializeFirebaseAdmin(): App | null {
       return getApp();
     }
 
-    const projectId = process.env.FIREBASE_ADMIN_PROJECT_ID;
-    const clientEmail = process.env.FIREBASE_ADMIN_CLIENT_EMAIL;
-    const privateKey = formatPrivateKey(process.env.FIREBASE_ADMIN_PRIVATE_KEY);
+    const jsonCreds = parseServiceAccountJson();
+    const projectId =
+      jsonCreds?.projectId || process.env.FIREBASE_ADMIN_PROJECT_ID?.trim();
+    const clientEmail =
+      jsonCreds?.clientEmail || process.env.FIREBASE_ADMIN_CLIENT_EMAIL?.trim();
+    const privateKey =
+      jsonCreds?.privateKey ||
+      formatPrivateKey(process.env.FIREBASE_ADMIN_PRIVATE_KEY);
     const storageBucket =
       process.env.FIREBASE_STORAGE_BUCKET ||
       process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ||
@@ -63,19 +111,26 @@ function initializeFirebaseAdmin(): App | null {
 }
 
 let appInstance: App | null = null;
-try {
-  appInstance = initializeFirebaseAdmin();
-} catch (err) {
-  console.error("Failed to execute initializeFirebaseAdmin:", err);
-  appInstance = null;
+function getOrInitAdminApp(): App | null {
+  if (appInstance) return appInstance;
+  try {
+    appInstance = initializeFirebaseAdmin();
+  } catch (err) {
+    console.error("Failed to execute initializeFirebaseAdmin:", err);
+    appInstance = null;
+  }
+  return appInstance;
 }
+
+getOrInitAdminApp();
 
 export const adminApp = appInstance;
 export async function getAdminAuth(): Promise<Auth | null> {
-  if (!appInstance) return null;
+  const app = getOrInitAdminApp();
+  if (!app) return null;
   try {
     const { getAuth } = await import("firebase-admin/auth");
-    return getAuth(appInstance);
+    return getAuth(app);
   } catch (error) {
     console.error("Failed to load firebase-admin/auth:", error);
     return null;

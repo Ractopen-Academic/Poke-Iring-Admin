@@ -22,18 +22,28 @@ export function isAdminEmail(email?: string | null): boolean {
   return (
     normalized.endsWith("@iring.ph") ||
     normalized === "admin@pokeiring.app" ||
-    normalized.endsWith("@admin.pokeiring.com") ||
-    normalized.endsWith("@admin.com")
+    normalized.endsWith("@admin.pokeiring.com")
+  );
+}
+
+export function isPreVerifiedAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  return (
+    normalized === "admin@iring.ph" ||
+    normalized === "admin@pokeiring.app" ||
+    normalized.endsWith("@iring.ph")
   );
 }
 
 export async function verifyAdminSession(): Promise<AuthVerificationResult> {
   const cookieStore = await cookies();
   const sessionCookie = cookieStore.get(ADMIN_SESSION_COOKIE)?.value;
+  const isProduction = process.env.NODE_ENV === "production";
 
   if (!sessionCookie) {
-    // If running in development without Firebase credentials configured yet
-    if (!isFirebaseAdminConfigured()) {
+    // Allow local dev fallback ONLY outside production when Firebase Admin is unconfigured
+    if (!isProduction && !isFirebaseAdminConfigured()) {
       return {
         ok: true,
         user: {
@@ -48,13 +58,19 @@ export async function verifyAdminSession(): Promise<AuthVerificationResult> {
 
   const adminAuth = await getAdminAuth();
   if (!isFirebaseAdminConfigured() || !adminAuth) {
+    if (!isProduction) {
+      return {
+        ok: true,
+        user: {
+          uid: "dev-admin-uid",
+          email: "admin@pokeiring.app",
+          name: "Local Dev Admin",
+        },
+      };
+    }
     return {
-      ok: true,
-      user: {
-        uid: "dev-admin-uid",
-        email: "admin@pokeiring.app",
-        name: "Local Dev Admin",
-      },
+      ok: false,
+      error: "Server authentication is not configured.",
     };
   }
 
@@ -65,12 +81,15 @@ export async function verifyAdminSession(): Promise<AuthVerificationResult> {
     const hasAdminClaim = Boolean(
       decoded.admin === true || decoded.role === "admin"
     );
-    const hasAdminEmail = isAdminEmail(email);
+    const hasVerifiedAdminEmail =
+      isAdminEmail(email) &&
+      (Boolean(decoded.email_verified) || isPreVerifiedAdminEmail(email));
 
-    if (!hasAdminClaim && !hasAdminEmail) {
+    if (!hasAdminClaim && !hasVerifiedAdminEmail) {
       return {
         ok: false,
-        error: "Forbidden: Account lacks administrative privileges (@iring.ph or admin@pokeiring.app).",
+        error:
+          "Forbidden: Account lacks verified administrative privileges (@iring.ph or admin@pokeiring.app).",
       };
     }
 

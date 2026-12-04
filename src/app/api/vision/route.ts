@@ -89,6 +89,9 @@ export async function POST(request: Request) {
     ? authHeader.slice(7).trim()
     : "";
   const adminAuth = await getAdminAuth();
+  if (!adminAuth && process.env.NODE_ENV === "production") {
+    return fail(503, "Vision authentication service is not configured.");
+  }
   if (adminAuth) {
     if (!idToken) {
       return fail(401, "Authentication required. Please sign in to verify sightings.");

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   getAdminAuth,
+  getFirebaseAdminInitError,
   getMissingFirebaseAdminVars,
   isFirebaseAdminConfigured,
 } from "@/lib/firebase/admin";
@@ -27,10 +28,13 @@ export async function POST(request: Request) {
     const adminAuth = await getAdminAuth();
     if (!isFirebaseAdminConfigured() || !adminAuth) {
       const missing = getMissingFirebaseAdminVars();
+      const initErr = getFirebaseAdminInitError();
       const hint =
         missing.length > 0
           ? ` Missing environment variables: ${missing.join(", ")}.`
-          : " Check FIREBASE_ADMIN_PRIVATE_KEY formatting on the server.";
+          : initErr
+            ? ` Firebase Admin init error: ${initErr}`
+            : " Check FIREBASE_ADMIN_PRIVATE_KEY formatting on the server.";
       return NextResponse.json(
         { error: `Firebase Admin SDK is not configured on the server.${hint}` },
         { status: 503 }

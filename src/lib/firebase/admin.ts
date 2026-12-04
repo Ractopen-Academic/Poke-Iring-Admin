@@ -6,14 +6,57 @@ import { getFirestore, type Firestore } from "firebase-admin/firestore";
 function formatPrivateKey(key?: string): string | undefined {
   if (!key) return undefined;
   let formatted = key.trim();
-  // Strip enclosing quotes if present from dotenv / Vercel UI copy-paste
-  if (
+
+  // Handle if a full JSON service-account object was pasted into FIREBASE_ADMIN_PRIVATE_KEY
+  if (formatted.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(formatted) as { private_key?: string };
+      if (typeof parsed.private_key === "string") {
+        formatted = parsed.private_key.trim();
+      }
+    } catch {
+      // Ignore JSON parse error and continue PEM normalization
+    }
+  }
+
+  // Strip enclosing quotes (possibly repeated from dotenv / Vercel UI copy-paste)
+  while (
     (formatted.startsWith('"') && formatted.endsWith('"')) ||
     (formatted.startsWith("'") && formatted.endsWith("'"))
   ) {
-    formatted = formatted.slice(1, -1);
+    formatted = formatted.slice(1, -1).trim();
   }
-  return formatted.replace(/\\\\n/g, "\n").replace(/\\n/g, "\n");
+
+  // Strip trailing comma if copied directly from a serviceAccount.json line
+  if (formatted.endsWith(",")) {
+    formatted = formatted.slice(0, -1).trim();
+    while (
+      (formatted.startsWith('"') && formatted.endsWith('"')) ||
+      (formatted.startsWith("'") && formatted.endsWith("'"))
+    ) {
+      formatted = formatted.slice(1, -1).trim();
+    }
+  }
+
+  formatted = formatted
+    .replace(/\\\\n/g, "\n")
+    .replace(/\\n/g, "\n")
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
+    .trim();
+
+  // Reconstruct canonical 64-col PEM if newlines inside body were collapsed into spaces
+  const pemMatch = formatted.match(
+    /-----BEGIN ([A-Z0-9 ]+)-----([\s\S]*?)-----END \1-----/
+  );
+  if (pemMatch) {
+    const label = pemMatch[1].trim();
+    const base64Body = pemMatch[2].replace(/\s+/g, "");
+    const wrappedBody = base64Body.match(/.{1,64}/g)?.join("\n") ?? base64Body;
+    return `-----BEGIN ${label}-----\n${wrappedBody}\n-----END ${label}-----\n`;
+  }
+
+  return formatted;
 }
 
 function parseServiceAccountJson(): {
@@ -67,8 +110,15 @@ export function isFirebaseAdminConfigured(): boolean {
   return getMissingFirebaseAdminVars().length === 0;
 }
 
+let lastInitError: string | null = null;
+
+export function getFirebaseAdminInitError(): string | null {
+  return lastInitError;
+}
+
 function initializeFirebaseAdmin(): App | null {
   try {
+    lastInitError = null;
     const existingApps = getApps();
     if (existingApps.length > 0) {
       return getApp();
@@ -105,6 +155,7 @@ function initializeFirebaseAdmin(): App | null {
 
     return null;
   } catch (error) {
+    lastInitError = error instanceof Error ? error.message : String(error);
     console.error("Firebase Admin initialization error:", error);
     return null;
   }

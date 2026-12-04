@@ -68,6 +68,13 @@ function formatPrivateKey(key?: string): string | undefined {
     return `-----BEGIN ${label}-----\n${wrappedBody}\n-----END ${label}-----\n`;
   }
 
+  // Also accept raw base64 body with BEGIN/END and \n stripped
+  const compact = formatted.replace(/\s+/g, "");
+  if (/^[A-Za-z0-9+/=]{256,}$/.test(compact)) {
+    const wrappedBody = compact.match(/.{1,64}/g)?.join("\n") ?? compact;
+    return `-----BEGIN PRIVATE KEY-----\n${wrappedBody}\n-----END PRIVATE KEY-----\n`;
+  }
+
   return formatted;
 }
 
